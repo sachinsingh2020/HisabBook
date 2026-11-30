@@ -20,6 +20,7 @@ export interface TransactionItem {
   voidedAt?: string;
   voidReason?: string;
   editCount: number;
+  isInvestment?: boolean;
   revisions: Array<{
     editedByName: string;
     editedAt: string;
@@ -42,6 +43,7 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
   const [category, setCategory] = useState(tx?.category || "");
   const [date, setDate] = useState(tx ? new Date(tx.date).toISOString().slice(0, 10) : "");
   const [note, setNote] = useState(tx?.note || "");
+  const [isInvestment, setIsInvestment] = useState(Boolean(tx?.isInvestment));
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -61,7 +63,7 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
       const res = await fetch(`/api/transactions/${tx._id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, amount: Number(amount), category, date, note, reason }),
+        body: JSON.stringify({ type, amount: Number(amount), category, date, note, isInvestment, reason }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -136,6 +138,11 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
                   >
                     {tx.status === "voided" ? "VOIDED / CANCELLED" : tx.type === "income" ? "Income (Aaya)" : "Expense (Gaya)"}
                   </span>
+                  {tx.isInvestment && (
+                    <span className="ml-2 text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                      Investment
+                    </span>
+                  )}
                   <div className={`text-2xl font-extrabold mt-2 ${tx.status === "voided" ? "line-through text-slate-400" : tx.type === "income" ? "text-emerald-600" : "text-rose-600"}`}>
                     {tx.type === "income" ? "+" : "-"}{formatINR(tx.amount)}
                   </div>
@@ -269,6 +276,15 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
                   className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
                 />
               </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={isInvestment}
+                  onChange={(e) => setIsInvestment(e.target.checked)}
+                  className="w-4 h-4 accent-teal-600 rounded"
+                />
+                {t.makeAsInvestment}
+              </label>
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"

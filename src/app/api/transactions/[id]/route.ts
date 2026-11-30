@@ -152,6 +152,18 @@ export async function PATCH(
       }
     }
 
+    if (body.isInvestment !== undefined) {
+      const nextInv = Boolean(body.isInvestment);
+      if (nextInv !== Boolean(tx.isInvestment)) {
+        changes.push({
+          field: "isInvestment",
+          oldValue: tx.isInvestment ? "Yes" : "No",
+          newValue: nextInv ? "Yes" : "No",
+        });
+        tx.isInvestment = nextInv;
+      }
+    }
+
     if (changes.length === 0) {
       return NextResponse.json({ error: "No changes detected." }, { status: 400 });
     }

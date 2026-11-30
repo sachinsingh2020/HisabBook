@@ -7,6 +7,7 @@ import { signOut, useSession } from "next-auth/react";
 import {
   LayoutDashboard,
   BookOpen,
+  TrendingUp,
   HandCoins,
   Users,
   Settings,
@@ -211,6 +212,7 @@ export default function AppShell({
   const navItems = [
     { href: "/", label: t.dashboard, icon: LayoutDashboard },
     { href: "/transactions", label: t.hisab, icon: BookOpen },
+    { href: "/investments", label: t.investments, icon: TrendingUp },
     { href: "/udhaar", label: t.udhaar, icon: HandCoins },
     { href: "/family", label: t.family, icon: Users },
     { href: "/settings", label: t.settings, icon: Settings },

@@ -31,6 +31,7 @@ export interface ITransaction extends Document {
   editCount: number;
   revisions: ITransactionRevision[];
   linkedUdhaarId?: mongoose.Types.ObjectId;
+  isInvestment: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -73,6 +74,7 @@ const TransactionSchema = new Schema<ITransaction>(
     editCount: { type: Number, default: 0 },
     revisions: { type: [TransactionRevisionSchema], default: [] },
     linkedUdhaarId: { type: Schema.Types.ObjectId, ref: "Udhaar" },
+    isInvestment: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
@@ -80,6 +82,7 @@ const TransactionSchema = new Schema<ITransaction>(
 TransactionSchema.index({ workspaceId: 1, date: -1 });
 TransactionSchema.index({ workspaceId: 1, category: 1 });
 TransactionSchema.index({ workspaceId: 1, createdBy: 1 });
+TransactionSchema.index({ workspaceId: 1, isInvestment: 1, date: -1 });
 
 export const Transaction: Model<ITransaction> =
   mongoose.models.Transaction ||

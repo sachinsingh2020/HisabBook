@@ -8,15 +8,17 @@ interface Props {
   open: boolean;
   onClose: () => void;
   onCreated: () => void;
+  defaultInvestment?: boolean;
 }
 
-export default function QuickAddModal({ open, onClose, onCreated }: Props) {
+export default function QuickAddModal({ open, onClose, onCreated, defaultInvestment = false }: Props) {
   const { t, activeWorkspace } = useApp();
   const [type, setType] = useState<"income" | "expense">("expense");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Ghar Kharch");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [note, setNote] = useState("");
+  const [isInvestment, setIsInvestment] = useState(defaultInvestment);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -44,7 +46,7 @@ export default function QuickAddModal({ open, onClose, onCreated }: Props) {
       const res = await fetch("/api/transactions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, amount: Number(amount), category, date, note }),
+        body: JSON.stringify({ type, amount: Number(amount), category, date, note, isInvestment }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -52,6 +54,7 @@ export default function QuickAddModal({ open, onClose, onCreated }: Props) {
       } else {
         setAmount("");
         setNote("");
+        setIsInvestment(defaultInvestment);
         onCreated();
         onClose();
       }
@@ -159,6 +162,23 @@ export default function QuickAddModal({ open, onClose, onCreated }: Props) {
               className="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white"
             />
           </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-100 dark:border-teal-900 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isInvestment}
+              onChange={(e) => setIsInvestment(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-teal-600 rounded"
+            />
+            <div>
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-100 block">
+                {t.makeAsInvestment}
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Is entry ka alag record Investments section mein bhi save hoga
+              </span>
+            </div>
+          </label>
 
           <button
             type="submit"
