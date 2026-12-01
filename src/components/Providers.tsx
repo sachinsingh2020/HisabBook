@@ -3,6 +3,8 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { SessionProvider, useSession } from "next-auth/react";
 import { Lang, translations } from "@/lib/i18n";
+import { getCached, setCached, invalidateCache } from "@/lib/cache";
+import { FullPageLoader, RouteProgressBar } from "@/components/GlobalLoader";
 
 export interface WorkspaceMember {
   userId: string;
@@ -51,6 +53,8 @@ interface AppContextType {
   unlockApp: () => void;
   lockApp: () => void;
   refreshSettings: () => Promise<void>;
+  startLoading: (label?: string) => void;
+  stopLoading: () => void;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -69,6 +73,18 @@ function AppStateProvider({ children }: { children: React.ReactNode }) {
   const [appLockEnabled, setAppLockEnabled] = useState(false);
   const [appLockMode, setAppLockMode] = useState<"none" | "pin" | "pattern" | "biometric">("none");
   const [isLocked, setIsLocked] = useState(false);
+  const [globalLoading, setGlobalLoading] = useState<{ visible: boolean; label: string }>({
+    visible: false,
+    label: "Loading...",
+  });
+
+  const startLoading = useCallback((label = "Please wait...") => {
+    setGlobalLoading({ visible: true, label });
+  }, []);
+
+  const stopLoading = useCallback(() => {
+    setGlobalLoading((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+  }, []);
 
   const applyTheme = (next: "light" | "dark") => {
     setThemeState(next);
@@ -82,11 +98,27 @@ function AppStateProvider({ children }: { children: React.ReactNode }) {
       setWorkspaceLoading(false);
       return;
     }
-    setWorkspaceLoading(true);
+
+    const cachedWs = getCached<{
+      workspaces: Array<{ _id: string; name: string; inviteCode: string }>;
+      activeWorkspace: ActiveWorkspace | null;
+      myPendingInvites: PendingInvite[];
+    }>("workspace");
+
+    if (cachedWs) {
+      setWorkspaces(cachedWs.workspaces || []);
+      setActiveWorkspace(cachedWs.activeWorkspace || null);
+      setMyPendingInvites(cachedWs.myPendingInvites || []);
+      setWorkspaceLoading(false);
+    } else {
+      setWorkspaceLoading(true);
+    }
+
     try {
       const res = await fetch("/api/workspace", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
+        setCached("workspace", data);
         setWorkspaces(data.workspaces || []);
         setActiveWorkspace(data.activeWorkspace || null);
         setMyPendingInvites(data.myPendingInvites || []);
@@ -104,6 +136,7 @@ function AppStateProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/settings", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
+        setCached("settings", data);
         if (data.language === "en" || data.language === "hi") setLangState(data.language);
         if (data.theme === "light" || data.theme === "dark") applyTheme(data.theme);
         const enabled = Boolean(data.appLock?.enabled);
@@ -128,6 +161,7 @@ function AppStateProvider({ children }: { children: React.ReactNode }) {
         void refreshWorkspace();
         void refreshSettings();
       } else if (status === "unauthenticated") {
+        invalidateCache();
         setWorkspaceLoading(false);
         setIsLocked(false);
       }
@@ -168,8 +202,12 @@ function AppStateProvider({ children }: { children: React.ReactNode }) {
         unlockApp,
         lockApp,
         refreshSettings,
+        startLoading,
+        stopLoading,
       }}
     >
+      <RouteProgressBar />
+      <FullPageLoader visible={globalLoading.visible} label={globalLoading.label} />
       {children}
     </AppContext.Provider>
   );

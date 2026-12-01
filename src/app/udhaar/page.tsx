@@ -5,6 +5,8 @@ import { Plus, IndianRupee, MessageCircle, CheckCircle2, X } from "lucide-react"
 import AppShell from "@/components/AppShell";
 import { useApp } from "@/components/Providers";
 import { formatINR } from "@/lib/i18n";
+import { getCached, setCached, invalidateCache } from "@/lib/cache";
+import { FullPageLoader } from "@/components/GlobalLoader";
 
 interface UdhaarEntry {
   _id: string;
@@ -28,7 +30,7 @@ interface UdhaarEntry {
 }
 
 export default function UdhaarPage() {
-  const { t, activeWorkspace } = useApp();
+  const { t, activeWorkspace, startLoading, stopLoading } = useApp();
   const [entries, setEntries] = useState<UdhaarEntry[]>([]);
   const [summary, setSummary] = useState({ totalReceivable: 0, totalPayable: 0 });
   const [tab, setTab] = useState<"given" | "taken">("given");
@@ -50,10 +52,22 @@ export default function UdhaarPage() {
 
   const loadUdhaar = useCallback(async () => {
     if (!activeWorkspace) return;
+    const cacheKey = `udhaar_${activeWorkspace._id}`;
+    const cached = getCached<{
+      entries: UdhaarEntry[];
+      summary: { totalReceivable: number; totalPayable: number };
+    }>(cacheKey);
+    if (cached) {
+      setEntries(cached.entries || []);
+      setSummary(cached.summary || { totalReceivable: 0, totalPayable: 0 });
+      setLoading(false);
+    }
+
     try {
       const res = await fetch("/api/udhaar", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
+        setCached(cacheKey, data);
         setEntries(data.entries || []);
         setSummary(data.summary || { totalReceivable: 0, totalPayable: 0 });
       }
@@ -72,6 +86,7 @@ export default function UdhaarPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    startLoading("Saving Udhaar entry...");
     try {
       const res = await fetch("/api/udhaar", {
         method: "POST",
@@ -87,16 +102,18 @@ export default function UdhaarPage() {
         }),
       });
       if (res.ok) {
+        invalidateCache();
         setAddOpen(false);
         setPersonName("");
         setPersonPhone("");
         setAmount("");
         setDueDate("");
         setNote("");
-        loadUdhaar();
+        await loadUdhaar();
       }
     } finally {
       setSaving(false);
+      stopLoading();
     }
   };
 
@@ -104,6 +121,7 @@ export default function UdhaarPage() {
     e.preventDefault();
     if (!payTarget) return;
     setSaving(true);
+    startLoading("Recording payment...");
     try {
       const res = await fetch(`/api/udhaar/${payTarget._id}/payment`, {
         method: "POST",
@@ -115,13 +133,15 @@ export default function UdhaarPage() {
         }),
       });
       if (res.ok) {
+        invalidateCache();
         setPayTarget(null);
         setPayAmount("");
         setPayNote("");
-        loadUdhaar();
+        await loadUdhaar();
       }
     } finally {
       setSaving(false);
+      stopLoading();
     }
   };
 
@@ -129,6 +149,7 @@ export default function UdhaarPage() {
 
   return (
     <AppShell>
+      <FullPageLoader visible={loading && entries.length === 0} label="Loading Udhaar Khata..." />
       <div className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>

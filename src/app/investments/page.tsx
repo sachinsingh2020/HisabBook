@@ -6,6 +6,8 @@ import AppShell from "@/components/AppShell";
 import { useApp } from "@/components/Providers";
 import { formatINR } from "@/lib/i18n";
 import { exportTransactionsToCSV, exportTransactionsToPDF } from "@/lib/export";
+import { getCached, setCached } from "@/lib/cache";
+import { FullPageLoader } from "@/components/GlobalLoader";
 import QuickAddModal from "@/components/QuickAddModal";
 import TransactionDetailModal, {
   TransactionItem,
@@ -23,6 +25,16 @@ export default function InvestmentsPage() {
 
   const loadInvestments = useCallback(async () => {
     if (!activeWorkspace) return;
+    const isDefault = !q && !from && !to;
+    const cacheKey = `inv_${activeWorkspace._id}`;
+    if (isDefault) {
+      const cached = getCached<TransactionItem[]>(cacheKey);
+      if (cached) {
+        setRows(cached);
+        setLoading(false);
+      }
+    }
+
     try {
       const params = new URLSearchParams();
       params.set("isInvestment", "true");
@@ -36,7 +48,9 @@ export default function InvestmentsPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setRows(data.transactions || []);
+        const list = data.transactions || [];
+        if (isDefault) setCached(cacheKey, list);
+        setRows(list);
       }
     } finally {
       setLoading(false);
@@ -67,6 +81,7 @@ export default function InvestmentsPage() {
 
   return (
     <AppShell onDataRefresh={loadInvestments}>
+      <FullPageLoader visible={loading && rows.length === 0} label="Loading Investments..." />
       <div className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>

@@ -6,6 +6,8 @@ import AppShell from "@/components/AppShell";
 import { useApp } from "@/components/Providers";
 import { formatINR } from "@/lib/i18n";
 import { exportTransactionsToCSV, exportTransactionsToPDF } from "@/lib/export";
+import { getCached, setCached } from "@/lib/cache";
+import { FullPageLoader } from "@/components/GlobalLoader";
 import TransactionDetailModal, {
   TransactionItem,
 } from "@/components/TransactionDetailModal";
@@ -25,6 +27,16 @@ export default function TransactionsPage() {
 
   const loadTransactions = useCallback(async () => {
     if (!activeWorkspace) return;
+    const isDefaultQuery = !q && type === "all" && category === "all" && createdBy === "all" && !from && !to;
+    const cacheKey = `tx_${activeWorkspace._id}`;
+    if (isDefaultQuery) {
+      const cached = getCached<TransactionItem[]>(cacheKey);
+      if (cached) {
+        setRows(cached);
+        setLoading(false);
+      }
+    }
+
     try {
       const params = new URLSearchParams();
       if (q) params.set("q", q);
@@ -40,7 +52,9 @@ export default function TransactionsPage() {
       });
       if (res.ok) {
         const data = await res.json();
-        setRows(data.transactions || []);
+        const list = data.transactions || [];
+        if (isDefaultQuery) setCached(cacheKey, list);
+        setRows(list);
       }
     } finally {
       setLoading(false);
@@ -78,6 +92,7 @@ export default function TransactionsPage() {
 
   return (
     <AppShell onDataRefresh={loadTransactions}>
+      <FullPageLoader visible={loading && rows.length === 0} label="Loading Hisab Ledger..." />
       <div className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>

@@ -24,6 +24,8 @@ import {
 import AppShell from "@/components/AppShell";
 import { useApp } from "@/components/Providers";
 import { formatINR } from "@/lib/i18n";
+import { getCached, setCached } from "@/lib/cache";
+import { FullPageLoader } from "@/components/GlobalLoader";
 import TransactionDetailModal, {
   TransactionItem,
 } from "@/components/TransactionDetailModal";
@@ -52,10 +54,19 @@ export default function DashboardPage() {
 
   const loadDashboard = useCallback(async () => {
     if (!activeWorkspace) return;
+    const cacheKey = `dashboard_${activeWorkspace._id}`;
+    const cached = getCached<DashboardData>(cacheKey);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    }
+
     try {
       const res = await fetch("/api/dashboard", { cache: "no-store" });
       if (res.ok) {
-        setData(await res.json());
+        const fresh = await res.json();
+        setCached(cacheKey, fresh);
+        setData(fresh);
       }
     } finally {
       setLoading(false);
@@ -63,14 +74,22 @@ export default function DashboardPage() {
   }, [activeWorkspace]);
 
   useEffect(() => {
-    loadDashboard();
-    const onRefresh = () => loadDashboard();
+    const id = setTimeout(() => {
+      void loadDashboard();
+    }, 0);
+    const onRefresh = () => {
+      void loadDashboard();
+    };
     window.addEventListener("hisabbook:refresh", onRefresh);
-    return () => window.removeEventListener("hisabbook:refresh", onRefresh);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("hisabbook:refresh", onRefresh);
+    };
   }, [loadDashboard]);
 
   return (
     <AppShell onDataRefresh={loadDashboard}>
+      <FullPageLoader visible={loading && !data} label="Loading Dashboard..." />
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div>

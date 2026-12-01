@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { X, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useApp } from "@/components/Providers";
+import { invalidateCache } from "@/lib/cache";
 
 interface Props {
   open: boolean;
@@ -12,7 +13,7 @@ interface Props {
 }
 
 export default function QuickAddModal({ open, onClose, onCreated, defaultInvestment = false }: Props) {
-  const { t, activeWorkspace } = useApp();
+  const { t, activeWorkspace, startLoading, stopLoading } = useApp();
   const [type, setType] = useState<"income" | "expense">("expense");
   const [amount, setAmount] = useState("");
   const [category, setCategory] = useState("Ghar Kharch");
@@ -42,6 +43,7 @@ export default function QuickAddModal({ open, onClose, onCreated, defaultInvestm
     e.preventDefault();
     setSaving(true);
     setError("");
+    startLoading("Saving Hisab...");
     try {
       const res = await fetch("/api/transactions", {
         method: "POST",
@@ -52,6 +54,7 @@ export default function QuickAddModal({ open, onClose, onCreated, defaultInvestm
       if (!res.ok) {
         setError(data.error || "Failed to save entry");
       } else {
+        invalidateCache();
         setAmount("");
         setNote("");
         setIsInvestment(defaultInvestment);
@@ -62,6 +65,7 @@ export default function QuickAddModal({ open, onClose, onCreated, defaultInvestm
       setError("Network error");
     } finally {
       setSaving(false);
+      stopLoading();
     }
   };
 

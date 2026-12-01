@@ -18,6 +18,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useApp } from "@/components/Providers";
+import { invalidateCache } from "@/lib/cache";
 import AppLockGate from "@/components/AppLockGate";
 import QuickAddModal from "@/components/QuickAddModal";
 
@@ -39,6 +40,8 @@ export default function AppShell({
     refreshWorkspace,
     appLockEnabled,
     lockApp,
+    startLoading,
+    stopLoading,
   } = useApp();
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -67,6 +70,7 @@ export default function AppShell({
     e.preventDefault();
     setWsBusy(true);
     setWsError("");
+    startLoading("Creating Workspace...");
     try {
       const res = await fetch("/api/workspace", {
         method: "POST",
@@ -75,9 +79,13 @@ export default function AppShell({
       });
       const data = await res.json();
       if (!res.ok) setWsError(data.error || "Failed");
-      else await refreshWorkspace();
+      else {
+        invalidateCache();
+        await refreshWorkspace();
+      }
     } finally {
       setWsBusy(false);
+      stopLoading();
     }
   };
 
@@ -85,6 +93,7 @@ export default function AppShell({
     e.preventDefault();
     setWsBusy(true);
     setWsError("");
+    startLoading("Joining Workspace...");
     try {
       const res = await fetch("/api/workspace/join", {
         method: "POST",
@@ -93,23 +102,32 @@ export default function AppShell({
       });
       const data = await res.json();
       if (!res.ok) setWsError(data.error || "Invalid code");
-      else await refreshWorkspace();
+      else {
+        invalidateCache();
+        await refreshWorkspace();
+      }
     } finally {
       setWsBusy(false);
+      stopLoading();
     }
   };
 
   const handleAcceptInvite = async (token: string) => {
     setWsBusy(true);
+    startLoading("Accepting Invite...");
     try {
       const res = await fetch("/api/workspace/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
       });
-      if (res.ok) await refreshWorkspace();
+      if (res.ok) {
+        invalidateCache();
+        await refreshWorkspace();
+      }
     } finally {
       setWsBusy(false);
+      stopLoading();
     }
   };
 
@@ -276,7 +294,11 @@ export default function AppShell({
             </button>
           )}
           <button
-            onClick={() => signOut({ callbackUrl: "/login" })}
+            onClick={() => {
+              invalidateCache();
+              startLoading("Signing out...");
+              void signOut({ callbackUrl: "/login" });
+            }}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
           >
             <LogOut className="w-4 h-4" /> {t.logout}

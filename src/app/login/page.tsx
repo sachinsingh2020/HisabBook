@@ -4,6 +4,7 @@ import React, { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, User, ArrowRight } from "lucide-react";
+import { FullPageLoader } from "@/components/GlobalLoader";
 
 function LoginForm() {
   const router = useRouter();
@@ -62,6 +63,7 @@ function LoginForm() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 flex items-center justify-center p-4">
+      <FullPageLoader visible={busy} label={mode === "register" ? "Creating Account..." : "Signing In..."} />
       <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-xl border border-slate-200 dark:border-slate-800">
         <div className="text-center mb-6">
           <div className="w-14 h-14 mx-auto rounded-2xl bg-teal-600 text-white flex items-center justify-center font-extrabold text-2xl shadow-lg shadow-teal-600/20 mb-3">
@@ -76,7 +78,10 @@ function LoginForm() {
         {/* Google Sign In */}
         <button
           type="button"
-          onClick={() => signIn("google", { callbackUrl })}
+          onClick={() => {
+            setBusy(true);
+            void signIn("google", { callbackUrl });
+          }}
           className="w-full py-3 px-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/70 font-semibold text-sm text-slate-800 dark:text-white flex items-center justify-center gap-3 transition shadow-xs"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24">

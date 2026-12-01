@@ -6,7 +6,7 @@ import AppShell from "@/components/AppShell";
 import { useApp } from "@/components/Providers";
 
 export default function FamilyPage() {
-  const { t, activeWorkspace, refreshWorkspace } = useApp();
+  const { t, activeWorkspace, refreshWorkspace, startLoading, stopLoading } = useApp();
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [resultMsg, setResultMsg] = useState("");
@@ -18,6 +18,7 @@ export default function FamilyPage() {
     setSending(true);
     setResultMsg("");
     setLastInviteUrl("");
+    startLoading("Sending invite...");
     try {
       const res = await fetch("/api/workspace/invite", {
         method: "POST",
@@ -39,6 +40,7 @@ export default function FamilyPage() {
       }
     } finally {
       setSending(false);
+      stopLoading();
     }
   };
 

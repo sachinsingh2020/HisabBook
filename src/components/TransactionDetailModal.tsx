@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { X, Edit3, Ban, RotateCcw, History, User, Calendar, Tag } from "lucide-react";
 import { useApp } from "@/components/Providers";
 import { formatINR } from "@/lib/i18n";
+import { invalidateCache } from "@/lib/cache";
 
 export interface TransactionItem {
   _id: string;
@@ -36,7 +37,7 @@ interface Props {
 }
 
 export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props) {
-  const { t, activeWorkspace } = useApp();
+  const { t, activeWorkspace, startLoading, stopLoading } = useApp();
   const [editing, setEditing] = useState(false);
   const [type, setType] = useState<"income" | "expense">(tx?.type || "expense");
   const [amount, setAmount] = useState(String(tx?.amount || ""));
@@ -59,6 +60,7 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
     e.preventDefault();
     setSaving(true);
     setError("");
+    startLoading("Updating entry...");
     try {
       const res = await fetch(`/api/transactions/${tx._id}`, {
         method: "PATCH",
@@ -69,6 +71,7 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
       if (!res.ok) {
         setError(data.error || "Failed to update");
       } else {
+        invalidateCache();
         setEditing(false);
         onUpdated();
         onClose();
@@ -77,6 +80,7 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
       setError("Network error");
     } finally {
       setSaving(false);
+      stopLoading();
     }
   };
 
@@ -87,6 +91,7 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
         ? window.prompt("Reason for cancelling/voiding this entry (optional):") ?? "Cancelled"
         : "Restored entry";
     setSaving(true);
+    startLoading(action === "void" ? "Cancelling entry..." : "Restoring entry...");
     try {
       const res = await fetch(`/api/transactions/${tx._id}`, {
         method: "PATCH",
@@ -94,11 +99,13 @@ export default function TransactionDetailModal({ tx, onClose, onUpdated }: Props
         body: JSON.stringify({ action, reason: voidNote }),
       });
       if (res.ok) {
+        invalidateCache();
         onUpdated();
         onClose();
       }
     } finally {
       setSaving(false);
+      stopLoading();
     }
   };
 
