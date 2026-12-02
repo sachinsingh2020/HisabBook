@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Plus, IndianRupee, MessageCircle, CheckCircle2, X } from "lucide-react";
+import { Plus, IndianRupee, MessageCircle, CheckCircle2, X, Edit3, Trash2, Ban, RotateCcw, History } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { useApp } from "@/components/Providers";
 import { formatINR } from "@/lib/i18n";
@@ -20,6 +20,12 @@ interface UdhaarEntry {
   note: string;
   status: "open" | "partial" | "settled" | "voided";
   createdByName: string;
+  editCount?: number;
+  revisions?: Array<{
+    editedByName: string;
+    editedAt: string;
+    changes: Array<{ field: string; oldValue: string; newValue: string }>;
+  }>;
   payments: Array<{
     _id: string;
     amount: number;
@@ -49,6 +55,16 @@ export default function UdhaarPage() {
   const [payTarget, setPayTarget] = useState<UdhaarEntry | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payNote, setPayNote] = useState("");
+
+  const [editTarget, setEditTarget] = useState<UdhaarEntry | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editDirection, setEditDirection] = useState<"given" | "taken">("given");
+  const [editAmount, setEditAmount] = useState("");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [editNote, setEditNote] = useState("");
+
+  const [deleteTarget, setDeleteTarget] = useState<UdhaarEntry | null>(null);
 
   const loadUdhaar = useCallback(async () => {
     if (!activeWorkspace) return;
@@ -145,6 +161,81 @@ export default function UdhaarPage() {
     }
   };
 
+  const openEditModal = (item: UdhaarEntry) => {
+    setEditTarget(item);
+    setEditName(item.personName);
+    setEditPhone(item.personPhone || "");
+    setEditDirection(item.direction);
+    setEditAmount(String(item.principalAmount));
+    setEditDueDate(item.dueDate ? new Date(item.dueDate).toISOString().slice(0, 10) : "");
+    setEditNote(item.note || "");
+  };
+
+  const handleEditSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSaving(true);
+    startLoading("Updating Udhaar...");
+    try {
+      const res = await fetch(`/api/udhaar/${editTarget._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          personName: editName,
+          personPhone: editPhone,
+          direction: editDirection,
+          amount: Number(editAmount),
+          dueDate: editDueDate || "",
+          note: editNote,
+        }),
+      });
+      if (res.ok) {
+        invalidateCache();
+        setEditTarget(null);
+        await loadUdhaar();
+      }
+    } finally {
+      setSaving(false);
+      stopLoading();
+    }
+  };
+
+  const handleSoftVoid = async (item: UdhaarEntry) => {
+    setSaving(true);
+    startLoading(item.status === "voided" ? "Restoring Udhaar..." : "Cancelling Udhaar...");
+    try {
+      const res = await fetch(`/api/udhaar/${item._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: item.status === "voided" ? "restore" : "void" }),
+      });
+      if (res.ok) {
+        invalidateCache();
+        setDeleteTarget(null);
+        await loadUdhaar();
+      }
+    } finally {
+      setSaving(false);
+      stopLoading();
+    }
+  };
+
+  const handlePermanentDelete = async (item: UdhaarEntry) => {
+    setSaving(true);
+    startLoading("Deleting permanently...");
+    try {
+      const res = await fetch(`/api/udhaar/${item._id}`, { method: "DELETE" });
+      if (res.ok) {
+        invalidateCache();
+        setDeleteTarget(null);
+        await loadUdhaar();
+      }
+    } finally {
+      setSaving(false);
+      stopLoading();
+    }
+  };
+
   const filtered = entries.filter((e) => e.direction === tab);
 
   return (
@@ -223,11 +314,15 @@ export default function UdhaarPage() {
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-base">{item.personName}</h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className={`font-bold text-base ${item.status === "voided" ? "line-through text-slate-400" : ""}`}>
+                          {item.personName}
+                        </h3>
                         <span
                           className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                            item.status === "settled"
+                            item.status === "voided"
+                              ? "bg-slate-200 text-slate-600"
+                              : item.status === "settled"
                               ? "bg-emerald-100 text-emerald-700"
                               : item.status === "partial"
                               ? "bg-amber-100 text-amber-700"
@@ -236,6 +331,11 @@ export default function UdhaarPage() {
                         >
                           {item.status.toUpperCase()}
                         </span>
+                        {(item.editCount || 0) > 0 && (
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                            Edited {item.editCount}x
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
                         {item.note || "No note"} · By {item.createdByName} ·{" "}
@@ -261,28 +361,53 @@ export default function UdhaarPage() {
                           {formatINR(item.remainingAmount)}
                         </div>
                       </div>
-                      {item.status !== "settled" && (
-                        <div className="flex gap-2">
-                          <a
-                            href={`https://wa.me/${item.personPhone ? item.personPhone.replace(/\D/g, "") : ""}?text=${whatsappText}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            title="Share on WhatsApp"
-                            className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 hover:bg-emerald-100"
-                          >
-                            <MessageCircle className="w-4 h-4" />
-                          </a>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {item.status !== "settled" && item.status !== "voided" && (
+                          <>
+                            <a
+                              href={`https://wa.me/${item.personPhone ? item.personPhone.replace(/\D/g, "") : ""}?text=${whatsappText}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              title="Share on WhatsApp"
+                              className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 hover:bg-emerald-100"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                            <button
+                              onClick={() => {
+                                setPayTarget(item);
+                                setPayAmount(String(item.remainingAmount));
+                              }}
+                              className="px-3 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold flex items-center gap-1"
+                            >
+                              <IndianRupee className="w-3.5 h-3.5" /> Wapsi / Pay
+                            </button>
+                          </>
+                        )}
+                        {item.status === "voided" && (
                           <button
-                            onClick={() => {
-                              setPayTarget(item);
-                              setPayAmount(String(item.remainingAmount));
-                            }}
-                            className="px-3.5 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold flex items-center gap-1"
+                            onClick={() => handleSoftVoid(item)}
+                            title="Restore Entry"
+                            className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 hover:bg-emerald-100"
                           >
-                            <IndianRupee className="w-3.5 h-3.5" /> Wapsi / Pay
+                            <RotateCcw className="w-4 h-4" />
                           </button>
-                        </div>
-                      )}
+                        )}
+                        <button
+                          onClick={() => openEditModal(item)}
+                          title="Edit Udhaar"
+                          className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => setDeleteTarget(item)}
+                          title="Delete / Void Udhaar"
+                          className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -442,6 +567,149 @@ export default function UdhaarPage() {
                 {saving ? "Saving..." : "Confirm Payment"}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Udhaar Modal */}
+      {editTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-lg">Edit Udhaar</h3>
+              <button onClick={() => setEditTarget(null)} className="p-2 text-slate-500">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleEditSave} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                {(["given", "taken"] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setEditDirection(d)}
+                    className={`py-2 rounded-xl text-xs font-bold border ${
+                      editDirection === d
+                        ? "bg-teal-600 text-white border-teal-600"
+                        : "border-slate-200 dark:border-slate-700"
+                    }`}
+                  >
+                    {d === "given" ? "Diya (Receivable)" : "Liya (Payable)"}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="Person Name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  value={editAmount}
+                  onChange={(e) => setEditAmount(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                />
+                <input
+                  type="tel"
+                  placeholder="Phone (optional)"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500">Due Date (optional)</label>
+                <input
+                  type="date"
+                  value={editDueDate}
+                  onChange={(e) => setEditDueDate(e.target.value)}
+                  className="w-full mt-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+                />
+              </div>
+              <input
+                type="text"
+                placeholder="Note"
+                value={editNote}
+                onChange={(e) => setEditNote(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full py-3 rounded-2xl bg-teal-600 text-white font-bold text-sm"
+              >
+                {saving ? "Updating..." : "Save Changes"}
+              </button>
+            </form>
+
+            {editTarget.revisions && editTarget.revisions.length > 0 && (
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <div className="text-xs font-bold text-slate-500 flex items-center gap-1.5">
+                  <History className="w-3.5 h-3.5 text-teal-600" /> Edit History ({editTarget.editCount || 0})
+                </div>
+                {editTarget.revisions.slice().reverse().map((rev, idx) => (
+                  <div key={idx} className="text-[11px] bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl">
+                    <div className="font-semibold">
+                      {rev.editedByName} · {new Date(rev.editedAt).toLocaleString("en-IN")}
+                    </div>
+                    {rev.changes.map((c, ci) => (
+                      <div key={ci} className="text-slate-500">
+                        <span className="capitalize">{c.field}:</span>{" "}
+                        <span className="line-through text-rose-500">{c.oldValue}</span> →{" "}
+                        <span className="text-emerald-600 font-semibold">{c.newValue}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Delete Options Modal (Void / Cancel Soft Delete + Permanent Delete) */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-lg">Delete Udhaar Entry</h3>
+              <button onClick={() => setDeleteTarget(null)} className="p-2 text-slate-500">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500">
+              <strong>{deleteTarget.personName}</strong> ({formatINR(deleteTarget.principalAmount)}) ke liye option chunein:
+            </p>
+            <div className="space-y-2.5">
+              {deleteTarget.status !== "voided" && (
+                <button
+                  onClick={() => handleSoftVoid(deleteTarget)}
+                  disabled={saving}
+                  className="w-full py-3 px-4 rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs font-bold flex items-center justify-center gap-2 hover:bg-amber-100 transition"
+                >
+                  <Ban className="w-4 h-4" /> Void / Cancel (Soft Delete — History Safe Rahegi)
+                </button>
+              )}
+              <button
+                onClick={() => handlePermanentDelete(deleteTarget)}
+                disabled={saving}
+                className="w-full py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition"
+              >
+                <Trash2 className="w-4 h-4" /> Permanently Delete (Hamesha ke liye Hatayein)
+              </button>
+              <button
+                onClick={() => setDeleteTarget(null)}
+                className="w-full py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              >
+                {t.cancel}
+              </button>
+            </div>
           </div>
         </div>
       )}

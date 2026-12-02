@@ -28,10 +28,13 @@ export async function GET() {
     let totalIncome = 0;
     let totalExpense = 0;
     const categoryMap = new Map<string, number>();
+    const categoryByMonthMap = new Map<string, Map<string, number>>();
+    const monthLabelMap = new Map<string, string>();
     const memberMap = new Map<string, { name: string; income: number; expense: number }>();
 
     // Last 6 months buckets
     const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     const monthBuckets: { key: string; label: string; income: number; expense: number }[] = [];
     for (let i = 5; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -45,8 +48,22 @@ export async function GET() {
       if (t.type === "income") totalIncome += t.amount;
       else totalExpense += t.amount;
 
+      const d = new Date(t.date);
+      const mKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      if (!monthLabelMap.has(mKey)) {
+        monthLabelMap.set(
+          mKey,
+          d.toLocaleDateString("en-IN", { month: "short", year: "numeric" })
+        );
+      }
+
       if (t.type === "expense") {
         categoryMap.set(t.category, (categoryMap.get(t.category) || 0) + t.amount);
+        if (!categoryByMonthMap.has(mKey)) {
+          categoryByMonthMap.set(mKey, new Map<string, number>());
+        }
+        const mCatMap = categoryByMonthMap.get(mKey)!;
+        mCatMap.set(t.category, (mCatMap.get(t.category) || 0) + t.amount);
       }
 
       const memberEntry = memberMap.get(t.createdByName) || {
@@ -58,8 +75,6 @@ export async function GET() {
       else memberEntry.expense += t.amount;
       memberMap.set(t.createdByName, memberEntry);
 
-      const d = new Date(t.date);
-      const mKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
       const bucket = monthMap.get(mKey);
       if (bucket) {
         if (t.type === "income") bucket.income += t.amount;
@@ -78,6 +93,24 @@ export async function GET() {
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
 
+    const categoryByMonth: Record<string, Array<{ name: string; value: number }>> = {};
+    for (const [mKey, mCatMap] of categoryByMonthMap.entries()) {
+      categoryByMonth[mKey] = Array.from(mCatMap.entries())
+        .map(([name, value]) => ({ name, value }))
+        .sort((a, b) => b.value - a.value);
+    }
+
+    if (!monthLabelMap.has(currentMonthKey)) {
+      monthLabelMap.set(
+        currentMonthKey,
+        now.toLocaleDateString("en-IN", { month: "short", year: "numeric" })
+      );
+    }
+
+    const availableMonths = Array.from(monthLabelMap.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => b.key.localeCompare(a.key));
+
     const memberBreakdown = Array.from(memberMap.values());
 
     return NextResponse.json({
@@ -90,6 +123,9 @@ export async function GET() {
       },
       monthlyChart: monthBuckets,
       categoryBreakdown,
+      categoryByMonth,
+      availableMonths,
+      currentMonthKey,
       memberBreakdown,
       recentTransactions: recentTransactions.map((t) => ({
         ...t,

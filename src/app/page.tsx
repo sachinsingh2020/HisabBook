@@ -40,6 +40,9 @@ interface DashboardData {
   };
   monthlyChart: Array<{ label: string; income: number; expense: number }>;
   categoryBreakdown: Array<{ name: string; value: number }>;
+  categoryByMonth?: Record<string, Array<{ name: string; value: number }>>;
+  availableMonths?: Array<{ key: string; label: string }>;
+  currentMonthKey?: string;
   memberBreakdown: Array<{ name: string; income: number; expense: number }>;
   recentTransactions: TransactionItem[];
 }
@@ -51,6 +54,7 @@ export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedTx, setSelectedTx] = useState<TransactionItem | null>(null);
+  const [selectedCatMonth, setSelectedCatMonth] = useState<string>("current");
 
   const loadDashboard = useCallback(async () => {
     if (!activeWorkspace) return;
@@ -184,48 +188,76 @@ export default function DashboardPage() {
           </div>
 
           <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-slate-200 dark:border-slate-800">
-            <h2 className="font-bold text-base mb-4">{t.categoryExpense}</h2>
-            {data?.categoryBreakdown?.length ? (
-              <>
-                <div className="h-44 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={data.categoryBreakdown}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={42}
-                        outerRadius={70}
-                        paddingAngle={3}
-                      >
-                        {data.categoryBreakdown.map((_, idx) => (
-                          <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="font-bold text-base">{t.categoryExpense}</h2>
+              <select
+                value={
+                  selectedCatMonth === "current"
+                    ? data?.currentMonthKey || "all"
+                    : selectedCatMonth
+                }
+                onChange={(e) => setSelectedCatMonth(e.target.value)}
+                className="px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
+              >
+                {(data?.availableMonths || []).map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+                <option value="all">All Time</option>
+              </select>
+            </div>
+            {(() => {
+              const activeKey =
+                selectedCatMonth === "current"
+                  ? data?.currentMonthKey || "all"
+                  : selectedCatMonth;
+              const catData =
+                activeKey === "all"
+                  ? data?.categoryBreakdown || []
+                  : data?.categoryByMonth?.[activeKey] || [];
+              return catData.length ? (
+                <>
+                  <div className="h-44 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={catData}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius={42}
+                          outerRadius={70}
+                          paddingAngle={3}
+                        >
+                          {catData.map((_, idx) => (
+                            <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
+                          ))}
+                        </Pie>
+                        <Tooltip />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="space-y-1.5 mt-2 max-h-28 overflow-y-auto text-xs">
+                    {catData.map((c, idx) => (
+                      <div key={c.name} className="flex items-center justify-between">
+                        <span className="flex items-center gap-2 truncate">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
+                          />
+                          <span className="truncate">{c.name}</span>
+                        </span>
+                        <span className="font-semibold">{formatINR(c.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="h-52 flex items-center justify-center text-sm text-slate-400">
+                  No expenses recorded for this period.
                 </div>
-                <div className="space-y-1.5 mt-2 max-h-28 overflow-y-auto text-xs">
-                  {data.categoryBreakdown.map((c, idx) => (
-                    <div key={c.name} className="flex items-center justify-between">
-                      <span className="flex items-center gap-2 truncate">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: PIE_COLORS[idx % PIE_COLORS.length] }}
-                        />
-                        <span className="truncate">{c.name}</span>
-                      </span>
-                      <span className="font-semibold">{formatINR(c.value)}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="h-52 flex items-center justify-center text-sm text-slate-400">
-                No expenses recorded yet.
-              </div>
-            )}
+              );
+            })()}
           </div>
         </div>
 
